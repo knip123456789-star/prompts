@@ -1,7 +1,7 @@
 /* 관리자 전용 — index.html이 #admin에서만 불러옴 */
 export function init(C){
 const {S,LOCK,hooks,$,el,str,enc,dec,b64,unb64,rnd,newId,toast,render,applyFilter,openView,closeView,wireDialog,
-  normalize,buttonsOf,catOf,isRepoFile,imgURL,sniff,keyFrom,encBytes,encJson,decJson,LOCK_ITER}=C;
+  normalize,buttonsOf,catOf,shownIn,isRepoFile,imgURL,sniff,keyFrom,encBytes,encJson,decJson,LOCK_ITER}=C;
 const ITER=310000;
 Object.assign(S,{meta:null,editing:null,file:null,dirty:false});
 
@@ -29,7 +29,7 @@ function loadSortable(){
 function syncWork(){
   const g=$('#grid'),nodes=new Map([...g.children].filter(c=>c.dataset.id).map(c=>[c.dataset.id,c]));
   const vis=[...nodes.values()].filter(c=>!c.hidden).map(c=>c.dataset.id);
-  const byId=new Map(S.work.map(x=>[x.id,x])),shown=it=>!S.cat||catOf(it)===S.cat;
+  const byId=new Map(S.work.map(x=>[x.id,x])),shown=it=>shownIn(it);
   const next=S.work.slice();let k=0;
   S.work.forEach((it,i)=>{if(shown(it))next[i]=byId.get(vis[k++])});
   S.work=next;g.append(...S.work.map(it=>nodes.get(it.id)));
@@ -423,6 +423,8 @@ $('#vDel').onclick=async e=>{
 /* ================= 설정 ================= */
 $('#setBtn').onclick=()=>{
   $('#sTitle').value=S.site.title;$('#sDesc').value=S.site.description;$('#sCats').value=S.site.categories.join('\n');
+  const hideList=[...new Set([...S.site.categories,...S.site.homeHidden])];
+  $('#sHide').replaceChildren(...hideList.map(c=>{const l=el('label','chk');const i=el('input');i.type='checkbox';i.value=c;i.checked=S.site.homeHidden.includes(c);l.append(i,el('span',null,c));return l}));
   $('#sMsg').textContent='';$('#cNew').value='';$('#cNew2').value='';
   $('#lockSet').hidden=!LOCK.on;
   if(LOCK.on){$('#pNew').value='';$('#pNew2').value='';$('#pHint').value=str(LOCK.meta.hint);$('#pNotice').value=str(LOCK.meta.notice)}
@@ -431,7 +433,8 @@ $('#setBtn').onclick=()=>{
 $('#sSave').onclick=async e=>{
   const b=e.currentTarget,m=$('#sMsg');b.disabled=true;m.textContent='저장하는 중…';
   const title=$('#sTitle').value.trim(),desc=$('#sDesc').value.trim(),cats=[...new Set($('#sCats').value.split('\n').map(x=>x.trim()).filter(Boolean))];
-  try{await commit({message:'Update site info',mutate:d=>Object.assign(d,{title,description:desc,categories:cats})});m.textContent='저장했어요.'}
+  const homeHidden=[...$('#sHide').querySelectorAll('input:checked')].map(i=>i.value);
+  try{await commit({message:'Update site info',mutate:d=>Object.assign(d,{title,description:desc,categories:cats,homeHidden})});m.textContent='저장했어요.'}
   catch(err){m.textContent=ghErr(err)}
   b.disabled=false;
 };
@@ -495,6 +498,9 @@ textarea.plain{font:14.5px/1.6 var(--mono)}
 .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--soft)}
 .drop .chg{position:absolute;right:8px;bottom:8px;z-index:1;background:var(--ink);color:var(--inv);font-size:12px;padding:4px 10px}
 .drop.over{border-color:var(--ink);color:var(--ink)}
+.hidechk{display:flex;flex-wrap:wrap;gap:6px 16px}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:400;color:var(--ink);cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--ink);margin:0}
 .thumbset{display:grid;gap:10px}
 .thumbset>.t{font-size:13px;font-weight:600;color:var(--mute)}
 .cropwrap{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
@@ -583,6 +589,7 @@ const AHTML=`<!-- 올리기 / 수정 -->
     <label>사이트 이름<input type="text" id="sTitle" maxlength="60"></label>
     <label>소개 문구<textarea id="sDesc" class="plain" rows="2" maxlength="300"></textarea></label>
     <label>카테고리 순서 <span class="sub">· 한 줄에 하나씩, 위에서부터 탭에 보이는 순서예요</span><textarea id="sCats" class="plain" rows="5"></textarea></label>
+    <div class="bsec"><div class="t">"전체" 탭에서 숨길 카테고리 <span class="sub">· 체크한 카테고리는 자기 탭에서만 보여요</span></div><div class="hidechk" id="sHide"></div></div>
     <div class="row"><button class="btn fill" id="sSave">저장</button></div>
     <hr>
     <div id="lockSet" class="bsec" style="gap:16px" hidden>

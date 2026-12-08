@@ -37,6 +37,7 @@ h1{margin:0;font-size:clamp(24px,4.2vw,32px);font-weight:700;letter-spacing:.04e
 .desc{margin:10px auto 0;color:var(--mute);font-size:13.5px;white-space:pre-line;max-width:46ch}
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:1.9}
 .kv span:last-child{text-align:right}
+.kv-note{margin:0;font-size:13px;line-height:1.9;text-align:left;word-break:keep-all}
 .abar{justify-content:center;margin:0 0 16px}
 
 /* 버튼 — 네모난 계산대 버튼 */
@@ -145,6 +146,7 @@ body.locked .shop{display:none}
   <hr class="rule">
   <div class="kv"><span>일시</span><span id="mDate"></span></div>
   <div class="kv"><span>품목 수</span><span id="mCount"></span></div>
+  <p class="kv-note">의상의 경우 선정성 있는 종류가 많아 분리했습니다.</p>
   <hr class="rule">
 </header>
 
@@ -306,7 +308,9 @@ function normalize(d){
   const seen=new Set();
   const items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&typeof x==='object'&&typeof x.id==='string'&&!seen.has(x.id)&&seen.add(x.id));
   const categories=[...new Set((Array.isArray(d.categories)?d.categories:[]).filter(c=>typeof c==='string').map(c=>c.trim()).filter(Boolean))];
-  return{title:str(d.title),description:str(d.description),categories,items};
+  /* "전체" 탭에서 숨길 카테고리 — 아직 정한 적 없으면 '의상' */
+  const homeHidden=Array.isArray(d.homeHidden)?[...new Set(d.homeHidden.filter(c=>typeof c==='string').map(c=>c.trim()).filter(Boolean))]:['의상'];
+  return{title:str(d.title),description:str(d.description),categories,homeHidden,items};
 }
 /* 열 수 있으면 true, 비밀번호가 필요하면 false */
 async function loadSite(){
@@ -337,7 +341,9 @@ function buttonsOf(it){
   if(str(it.uc).trim())out.push({label:'네거티브',text:it.uc,kind:'neg'});
   return out;
 }
-const visibleItems=()=>S.site.items.filter(it=>!S.cat||catOf(it)===S.cat);
+/* 지금 탭에 보이는지: 카테고리 탭이면 그 카테고리, "전체"면 숨김 카테고리를 뺀 나머지 */
+const shownIn=(it,cat=S.cat)=>cat?catOf(it)===cat:!S.site.homeHidden.includes(catOf(it));
+const visibleItems=()=>S.site.items.filter(it=>shownIn(it));
 
 /* ================= 갤러리 ================= */
 /* 썸네일은 화면 근처에 왔을 때 불러옴 (잠금 사이트면 그때 복호화) */
@@ -376,14 +382,17 @@ function renderTabs(){
   if(S.cat&&!cats.includes(S.cat))S.cat='';
   nav.hidden=!cats.length;$('#catsRule').hidden=!cats.length;
   const count=c=>S.site.items.filter(it=>catOf(it)===c).length;
-  nav.replaceChildren(...(cats.length?[['전체','',S.site.items.length],...cats.map(c=>[c,c,count(c)])]:[]).map(([label,val,n])=>{
+  nav.replaceChildren(...(cats.length?[['전체','',S.site.items.filter(it=>shownIn(it,'')).length],...cats.map(c=>[c,c,count(c)])]:[]).map(([label,val,n])=>{
     const b=el('button','tab',label);b.type='button';b.dataset.cat=val;b.setAttribute('aria-pressed',S.cat===val);b.append(el('small',null,String(n)));return b;
   }));
   applyFilter();
 }
 function applyFilter(){
   let shown=0;const byId=new Map(S.site.items.map(x=>[x.id,x]));
-  for(const c of $('#grid').children){const it=byId.get(c.dataset.id);const on=!!it&&(!S.cat||catOf(it)===S.cat);c.hidden=!on;if(on)shown++}
+  for(const c of $('#grid').children){
+    const it=byId.get(c.dataset.id),on=!!it&&shownIn(it);c.hidden=!on;
+    if(on){shown++;const no=c.querySelector('.no span');if(no)no.textContent='No.'+pad(shown)}   // 보이는 것끼리 번호 매김
+  }
   for(const b of $('#cats').children)b.setAttribute('aria-pressed',b.dataset.cat===S.cat);
   const e=$('#empty');e.hidden=shown>0;
   e.textContent=S.loadError?'프롬프트 목록을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.'
@@ -482,7 +491,7 @@ async function openAdmin(){
   }catch(_){toast('관리자 화면을 불러오지 못했어요.');adminMod=null}
 }
 const ctx=()=>({S,LOCK,hooks,$,el,str,enc,dec,b64,unb64,rnd,newId,toast,render,applyFilter,openView,closeView,wireDialog,
-  normalize,buttonsOf,catOf,isRepoFile,imgURL,sniff,keyFrom,encBytes,encJson,decJson,LOCK_ITER});
+  normalize,buttonsOf,catOf,shownIn,isRepoFile,imgURL,sniff,keyFrom,encBytes,encJson,decJson,LOCK_ITER});
 
 /* ================= 비밀번호 → 키 ================= */
 async function keyFrom(code,salt,iter){
